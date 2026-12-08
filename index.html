@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Resume Tailor: match your resume to any job, ATS-friendly</title>
+    <meta name="description" content="Upload your resume, paste a job description, and get a match score, missing keywords, a tailored ATS-friendly resume and a cover letter. Nothing is stored." />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📄</text></svg>" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap">
+        <h1>Resume Tailor</h1>
+        <p class="tagline">Match your resume to a job in a minute. ATS-friendly, and nothing is stored.</p>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="card" id="input-card">
+        <h2><span class="step">1</span> Upload your resume</h2>
+        <label class="drop" id="drop">
+          <input type="file" id="file" accept=".pdf,.docx,.txt" hidden />
+          <span id="drop-text"><strong>Choose a file</strong> or drag it here<br /><small>PDF, Word (.docx) or .txt</small></span>
+        </label>
+        <p class="file-status" id="file-status" hidden></p>
+
+        <h2><span class="step">2</span> Paste the job description</h2>
+        <textarea id="jd" rows="10" placeholder="Paste the full job description here, including responsibilities and requirements."></textarea>
+
+        <div class="actions">
+          <button id="go" class="primary" disabled>Analyse and tailor</button>
+          <span class="hint" id="go-hint">Upload a resume and paste a job description to start.</span>
+        </div>
+        <p class="privacy">🔒 Your resume is read in your browser. Only the text is sent to our AI to write the tailored version, and it is never saved by us.</p>
+      </section>
+
+      <section id="results" hidden>
+        <div class="card">
+          <h2>Match score</h2>
+          <div class="scores">
+            <div class="score"><div class="ring" id="score-before">0</div><span>Your resume now</span></div>
+            <div class="arrow">→</div>
+            <div class="score"><div class="ring after" id="score-after">…</div><span>Tailored resume</span></div>
+          </div>
+          <p class="muted small">Based on how many important keywords from the job description appear in the resume.</p>
+        </div>
+
+        <div class="grid2">
+          <div class="card">
+            <h2>Keywords</h2>
+            <h3>Found in your resume</h3>
+            <div class="chips" id="kw-matched"></div>
+            <h3>Missing from your resume</h3>
+            <div class="chips" id="kw-missing"></div>
+          </div>
+          <div class="card">
+            <h2>ATS check</h2>
+            <ul class="checks" id="checks"></ul>
+          </div>
+        </div>
+
+        <div class="card" id="ai-status-card">
+          <div class="loading" id="ai-loading"><div class="spinner"></div> Writing your tailored resume and cover letter. This usually takes 20 to 60 seconds…</div>
+          <p class="error" id="ai-error" hidden></p>
+        </div>
+
+        <div id="ai-results" hidden>
+          <div class="card">
+            <h2>Download</h2>
+            <div class="downloads">
+              <div>
+                <h3>Tailored resume</h3>
+                <button id="dl-resume-docx" class="primary">Word (.docx)</button>
+                <button id="dl-resume-pdf">PDF</button>
+              </div>
+              <div>
+                <h3>Cover letter</h3>
+                <button id="dl-cl-docx" class="primary">Word (.docx)</button>
+                <button id="dl-cl-pdf">PDF</button>
+              </div>
+            </div>
+            <p class="muted small">Files are created on your device. Always read them through before you apply.</p>
+          </div>
+
+          <div class="card">
+            <h2>What we changed and why</h2>
+            <table class="changes"><thead><tr><th>Section</th><th>Change</th><th>Why</th></tr></thead><tbody id="changes"></tbody></table>
+            <div id="unsupported-wrap" hidden>
+              <h3>Keywords we did not add</h3>
+              <p class="muted small">Your resume doesn't show these yet, so we left them out rather than invent anything. Add them yourself only if they are true for you.</p>
+              <div class="chips" id="kw-unsupported"></div>
+            </div>
+          </div>
+
+          <div class="grid2">
+            <div class="card">
+              <h2>Tailored resume preview</h2>
+              <div class="preview" id="preview"></div>
+            </div>
+            <div class="card">
+              <h2>Cover letter</h2>
+              <p class="muted small">You can edit it here before downloading.</p>
+              <textarea id="cover" rows="22"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <div class="actions center"><button id="again">Tailor for another job</button></div>
+      </section>
+    </main>
+
+    <footer class="wrap foot">
+      <p>Privacy: we don't keep your resume or job description. Your file is read in your browser, the text is sent once to an AI service to write the tailored version, and the results stay on your device. We count visits anonymously (no cookies) to see how many people use the app.</p>
+    </footer>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
