@@ -16,7 +16,7 @@ Nothing is stored. The file is read in the browser; only the text is sent once t
 | --- | --- | --- |
 | Reading PDF / Word files | Browser | `src/parse.js` |
 | Keyword match and ATS checks (rule-based, no AI) | Browser | `src/analyze.js` |
-| Rewriting bullets and the cover letter | Cloudflare Pages Function calling Workers AI (Gemma 4 26B) | `functions/api/tailor.js` |
+| Rewriting bullets and the cover letter | Cloudflare Worker calling Workers AI (Gemma 4 26B) | `worker/tailor.js` |
 | Word and PDF downloads | Browser | `src/export.js` |
 
 ## Run locally
@@ -24,18 +24,18 @@ Nothing is stored. The file is read in the browser; only the text is sent once t
 ```bash
 npm install
 npx wrangler login   # free Cloudflare account; Workers AI runs on your account
-npm run preview      # builds, then serves site + API at http://localhost:8788
+npm run preview      # builds, then serves site + API at http://localhost:8787
 ```
 
-## Deploy free on Cloudflare Pages
+## Deploy free on Cloudflare (Workers)
 
-1. **Create the Pages project.** In the Cloudflare dashboard go to **Workers & Pages > Create > Pages > Connect to Git**, choose this repository, then set:
-   - Framework preset: `None`
+1. In the Cloudflare dashboard go to **Workers & Pages > Create > Import a repository**, pick this repository, and set:
    - Build command: `npm run build`
-   - Build output directory: `dist`
-   - Environment variable: `NODE_VERSION` = `22`
-2. **Check the AI binding.** `wrangler.toml` already connects Workers AI as `AI`. In the project's **Settings > Bindings**, confirm a **Workers AI** binding named `AI` is listed (add it there if not), then redeploy. No API key or card is needed.
-3. **Turn on visitor analytics.** In the project's **Metrics** tab, enable **Web Analytics**. It's free and cookie-less, and shows visits, unique visitors, countries, referrers (where people came from) and devices.
+   - Deploy command: `npx wrangler deploy`
+   - Root directory: leave empty
+   - Build variable: `NODE_VERSION` = `22`
+2. Deploy. `wrangler.toml` sets up the website files, the free Workers AI binding (`AI`) and the model. No API key or card is needed. The app is live at `https://resume-tailor.<your-subdomain>.workers.dev`.
+3. **Visitor analytics:** go to **Analytics & Logs > Web Analytics > Add a site**, enter the workers.dev address, and copy the snippet's token. Send it to the developer (or paste the snippet before `</body>` in `index.html`). It's free and cookie-less, and shows visits, countries, referrers (where people came from) and devices.
 4. **Optional: limit abuse (needs your own domain on Cloudflare).** Under the domain's **Security > WAF > Rate limiting rules**, add a free rule for `/api/tailor`, for example 5 requests per minute per IP.
 
 Every push to `main` redeploys automatically.
@@ -44,7 +44,7 @@ Every push to `main` redeploys automatically.
 
 Everything runs on Cloudflare's free plan:
 
-- Pages hosting and Functions: free.
+- Workers hosting (100,000 requests a day on the free plan): free.
 - Workers AI: 10,000 free "neurons" a day, reset at midnight UTC. With `@cf/google/gemma-4-26b-a4b-it`, one tailoring run (about 5,000 tokens in, 3,500 out) uses roughly 140 neurons, so **about 70 tailored resumes a day** for free. After that, users see a friendly "try again tomorrow" message; the keyword score and ATS check still work because they run in the browser.
 - Web Analytics: free.
 

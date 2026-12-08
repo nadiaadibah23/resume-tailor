@@ -1,4 +1,4 @@
-// Cloudflare Pages Function: POST /api/tailor
+// Handler for POST /api/tailor (called from worker/index.js)
 // Receives resume text + job description, asks a free Cloudflare Workers AI model
 // to tailor it, and returns JSON. Nothing is stored: the request is processed in
 // memory and discarded.

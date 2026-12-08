@@ -1,6 +1,11 @@
 name = "resume-tailor"
-pages_build_output_dir = "dist"
+main = "worker/index.js"
 compatibility_date = "2026-11-01"
+
+# The built website (npm run build writes it to ./dist).
+[assets]
+directory = "./dist"
+binding = "ASSETS"
 
 # Cloudflare Workers AI: free daily allowance, no API key needed.
 [ai]
@@ -8,3 +13,7 @@ binding = "AI"
 
 [vars]
 AI_MODEL = "@cf/google/gemma-4-26b-a4b-it"
+
+# Free, cookie-less request analytics in the dashboard.
+[observability]
+enabled = true
