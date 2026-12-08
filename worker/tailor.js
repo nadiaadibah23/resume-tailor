@@ -127,13 +127,17 @@ export async function onRequestPost({ request, env }) {
   const model = env.AI_MODEL || DEFAULT_MODEL;
 
   // Try JSON mode first; if the model rejects it, ask again with the prompt alone.
-  const attempts = [{ response_format: { type: "json_object" } }, {}];
+  // Thinking is switched off: this task needs fast writing, not long reasoning.
+  const base = { messages, max_tokens: 5000, temperature: 0.3, chat_template_kwargs: { enable_thinking: false } };
+  const attempts = [base, { ...base, response_format: { type: "json_object" } }];
+  const started = Date.now();
   let lastError = null;
-  for (const extra of attempts) {
+  for (const [i, opts] of attempts.entries()) {
     try {
-      const res = await env.AI.run(model, { messages, max_tokens: 6000, temperature: 0.3, ...extra });
+      const res = await env.AI.run(model, opts);
       const result = parseReply(replyText(res));
-      if (result) return json({ result });
+      console.log(`tailor attempt ${i + 1}: ${Date.now() - started} ms, ${result ? "ok" : "unparseable"}, usage ${JSON.stringify(res?.usage || {})}`);
+      if (result) return json({ result, meta: { ms: Date.now() - started, attempt: i + 1, usage: res?.usage || null } });
       lastError = new Error("unparseable");
     } catch (e) {
       lastError = e;
