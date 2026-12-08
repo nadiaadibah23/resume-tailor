@@ -45,7 +45,7 @@ Every push to `main` redeploys automatically.
 Everything runs on Cloudflare's free plan:
 
 - Workers hosting (100,000 requests a day on the free plan): free.
-- Workers AI: 10,000 free "neurons" a day, reset at midnight UTC. With `@cf/google/gemma-4-26b-a4b-it`, one tailoring run (about 5,000 tokens in, 3,500 out) uses roughly 140 neurons, so **about 70 tailored resumes a day** for free. After that, users see a friendly "try again tomorrow" message; the keyword score and ATS check still work because they run in the browser.
+- Workers AI: 10,000 free "neurons" a day, reset at midnight UTC. With `@cf/google/gemma-4-26b-a4b-it`, one tailoring run (with the model's thinking switched off) uses roughly 35 to 80 neurons (a short sample used 34), so **about 120 to 250 tailored resumes a day** for free. After that, users see a friendly "try again tomorrow" message; the keyword score and ATS check still work because they run in the browser.
 - Web Analytics: free.
 
 On the free plan Cloudflare doesn't bill you; requests over the allowance simply fail until the reset. To change the model, edit `AI_MODEL` in `wrangler.toml` (check it is marked as available on the free plan in Cloudflare's Workers AI pricing page).
