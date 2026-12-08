@@ -1,7 +1,10 @@
 name = "resume-tailor"
 pages_build_output_dir = "dist"
 compatibility_date = "2026-11-01"
-compatibility_flags = ["nodejs_compat"]
+
+# Cloudflare Workers AI: free daily allowance, no API key needed.
+[ai]
+binding = "AI"
 
 [vars]
-CLAUDE_MODEL = "claude-haiku-5-5"
+AI_MODEL = "@cf/google/gemma-4-26b-a4b-it"

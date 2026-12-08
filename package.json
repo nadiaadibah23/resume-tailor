@@ -12,7 +12,6 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.18.0",
     "docx": "^9.16.2",
     "jspdf": "^4.2.1",
     "mammoth": "^1.13.1",

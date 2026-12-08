@@ -1,65 +1,45 @@
 // Cloudflare Pages Function: POST /api/tailor
-// Receives resume text + job description, asks Claude to tailor it, returns JSON.
-// Nothing is stored: the request is processed in memory and discarded.
-import Anthropic from "@anthropic-ai/sdk";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+// Receives resume text + job description, asks a free Cloudflare Workers AI model
+// to tailor it, and returns JSON. Nothing is stored: the request is processed in
+// memory and discarded.
 import { z } from "zod";
 
-const MAX_RESUME_CHARS = 25000;
-const MAX_JD_CHARS = 15000;
+const DEFAULT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
+const MAX_RESUME_CHARS = 20000;
+const MAX_JD_CHARS = 12000;
 
+// Lenient schema: missing fields become empty, so a slightly imperfect reply still works.
+const str = z.string().catch("");
+const strArr = z.array(z.string()).catch([]);
 const TailoredResume = z.object({
-  name: z.string(),
-  contact: z.object({
-    email: z.string(),
-    phone: z.string(),
-    location: z.string(),
-    links: z.array(z.string()),
-  }),
-  headline: z.string(),
-  summary: z.string(),
-  skills: z.array(z.string()),
-  experience: z.array(
-    z.object({
-      title: z.string(),
-      company: z.string(),
-      location: z.string(),
-      dates: z.string(),
-      bullets: z.array(z.string()),
-    })
-  ),
-  education: z.array(
-    z.object({
-      degree: z.string(),
-      school: z.string(),
-      dates: z.string(),
-      details: z.string(),
-    })
-  ),
-  projects: z.array(
-    z.object({
-      name: z.string(),
-      bullets: z.array(z.string()),
-    })
-  ),
-  certifications: z.array(z.string()),
-  other_sections: z.array(
-    z.object({
-      heading: z.string(),
-      items: z.array(z.string()),
-    })
-  ),
-  changes: z.array(
-    z.object({
-      section: z.string(),
-      change: z.string(),
-      reason: z.string(),
-    })
-  ),
-  keywords_added: z.array(z.string()),
-  keywords_not_supported: z.array(z.string()),
-  cover_letter: z.string(),
+  name: str,
+  contact: z.object({ email: str, phone: str, location: str, links: strArr }).catch({ email: "", phone: "", location: "", links: [] }),
+  headline: str,
+  summary: str,
+  skills: strArr,
+  experience: z.array(z.object({ title: str, company: str, location: str, dates: str, bullets: strArr })).catch([]),
+  education: z.array(z.object({ degree: str, school: str, dates: str, details: str })).catch([]),
+  projects: z.array(z.object({ name: str, bullets: strArr })).catch([]),
+  certifications: strArr,
+  other_sections: z.array(z.object({ heading: str, items: strArr })).catch([]),
+  changes: z.array(z.object({ section: str, change: str, reason: str })).catch([]),
+  keywords_added: strArr,
+  keywords_not_supported: strArr,
+  cover_letter: str,
 });
+
+const SHAPE = `{
+  "name": "", "contact": {"email": "", "phone": "", "location": "", "links": [""]},
+  "headline": "", "summary": "", "skills": [""],
+  "experience": [{"title": "", "company": "", "location": "", "dates": "", "bullets": [""]}],
+  "education": [{"degree": "", "school": "", "dates": "", "details": ""}],
+  "projects": [{"name": "", "bullets": [""]}],
+  "certifications": [""],
+  "other_sections": [{"heading": "", "items": [""]}],
+  "changes": [{"section": "", "change": "", "reason": ""}],
+  "keywords_added": [""], "keywords_not_supported": [""],
+  "cover_letter": ""
+}`;
 
 const SYSTEM = `You are an expert resume writer and recruiter who tailors resumes to job descriptions so they pass Applicant Tracking Systems (ATS) and read well to humans.
 
@@ -67,13 +47,16 @@ Rules you must follow:
 - Be truthful. Never invent employers, job titles, dates, degrees, certifications, tools, numbers or achievements that are not in the original resume. You may rephrase, reorder, merge and emphasise what is there.
 - Work in job-description keywords only where the original resume genuinely supports them. List keywords you could not support honestly in keywords_not_supported.
 - Write bullets as strong, concise achievement statements starting with an action verb. Keep existing numbers; do not make new ones up.
-- Order skills and bullets so the most relevant to the job come first. Drop clearly irrelevant filler only if the resume is long.
-- Use plain text only: no emojis, no special symbols, no markdown, no tables.
+- Order skills and bullets so the most relevant to the job come first.
+- Plain text only inside values: no emojis, no markdown, no tables.
 - Keep dates exactly as written in the original.
-- Use empty strings or empty arrays for anything not present in the original resume.
-- In changes, explain each meaningful edit in one short sentence each for change and reason.
-- Write the cover_letter in plain text, 250 to 350 words, addressed "Dear Hiring Manager," unless a name is given in the job description, signed with the candidate's name. Base it only on facts from the resume.
-- Write in the same language as the original resume.`;
+- Use "" or [] for anything not present in the original resume.
+- In changes, explain each meaningful edit with one short sentence for change and one for reason.
+- cover_letter: plain text, 250 to 350 words, paragraphs separated by a blank line, starting "Dear Hiring Manager," unless a name is given in the job description, signed with the candidate's name. Base it only on facts from the resume.
+- Write in the same language as the original resume.
+
+Reply with ONE JSON object only, no commentary and no code fences, exactly in this shape:
+${SHAPE}`;
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -82,9 +65,38 @@ function json(body, status = 200) {
   });
 }
 
+// Pull the model's text out of the different response shapes Workers AI can return.
+function replyText(res) {
+  if (!res) return "";
+  if (typeof res === "string") return res;
+  if (typeof res.response === "string") return res.response;
+  if (res.response && typeof res.response === "object") return JSON.stringify(res.response);
+  const msg = res.choices?.[0]?.message;
+  if (msg) return typeof msg.content === "string" ? msg.content : JSON.stringify(msg.content ?? "");
+  return "";
+}
+
+function parseReply(text) {
+  let t = (text || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
+  const start = t.indexOf("{");
+  const end = t.lastIndexOf("}");
+  if (start === -1 || end <= start) return null;
+  t = t.slice(start, end + 1);
+  try {
+    const parsed = TailoredResume.safeParse(JSON.parse(t));
+    if (!parsed.success) return null;
+    const r = parsed.data;
+    // A usable result needs at least some resume content.
+    if (!r.name && !r.experience.length && !r.summary) return null;
+    return r;
+  } catch {
+    return null;
+  }
+}
+
 export async function onRequestPost({ request, env }) {
-  if (!env.ANTHROPIC_API_KEY) {
-    return json({ error: "The server is missing its AI key. Please contact the site owner." }, 500);
+  if (!env.AI) {
+    return json({ error: "The AI service isn't connected yet. Please contact the site owner." }, 500);
   }
 
   let body;
@@ -102,46 +114,39 @@ export async function onRequestPost({ request, env }) {
 
   if (resume.length < 200) return json({ error: "The resume text is too short to tailor." }, 400);
   if (jd.length < 100) return json({ error: "Please paste the full job description." }, 400);
-  if (resume.length > MAX_RESUME_CHARS) return json({ error: "The resume is too long. Please upload a resume under about 8 pages." }, 413);
+  if (resume.length > MAX_RESUME_CHARS) return json({ error: "The resume is too long. Please upload a resume of about 5 pages or less." }, 413);
   if (jd.length > MAX_JD_CHARS) return json({ error: "The job description is too long. Please paste only the main part." }, 413);
 
-  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  const messages = [
+    { role: "system", content: SYSTEM },
+    {
+      role: "user",
+      content: `<job_description>\n${jd}\n</job_description>\n\n<original_resume>\n${resume}\n</original_resume>\n\n<keywords_missing_from_resume>\n${missing.join(", ")}\n</keywords_missing_from_resume>\n\nTailor this resume to the job description following the rules, write the cover letter, and reply with the JSON object only.`,
+    },
+  ];
+  const model = env.AI_MODEL || DEFAULT_MODEL;
 
-  try {
-    const response = await client.messages.parse({
-      model: env.CLAUDE_MODEL || "claude-haiku-5-5",
-      max_tokens: 16000,
-      system: SYSTEM,
-      messages: [
-        {
-          role: "user",
-          content: `<job_description>\n${jd}\n</job_description>\n\n<original_resume>\n${resume}\n</original_resume>\n\n<keywords_missing_from_resume>\n${missing.join(", ")}\n</keywords_missing_from_resume>\n\nTailor this resume to the job description following the rules, and write the cover letter.`,
-        },
-      ],
-      output_config: { format: zodOutputFormat(TailoredResume) },
-    });
-
-    if (response.stop_reason === "refusal") {
-      return json({ error: "The AI could not process this resume. Please check the content and try again." }, 422);
+  // Try JSON mode first; if the model rejects it, ask again with the prompt alone.
+  const attempts = [{ response_format: { type: "json_object" } }, {}];
+  let lastError = null;
+  for (const extra of attempts) {
+    try {
+      const res = await env.AI.run(model, { messages, max_tokens: 6000, temperature: 0.3, ...extra });
+      const result = parseReply(replyText(res));
+      if (result) return json({ result });
+      lastError = new Error("unparseable");
+    } catch (e) {
+      lastError = e;
+      const msg = String(e?.message || e);
+      // Daily free allowance used up, or capacity problems: no point retrying now.
+      if (/4006|daily free allocation|free allocation/i.test(msg)) {
+        return json({ error: "Today's free AI allowance has been used up. It resets every day at midnight UTC (8 AM in Malaysia). Please try again then." }, 429);
+      }
+      if (/3040|capacity|429/i.test(msg)) {
+        return json({ error: "The free AI service is busy right now. Please try again in a minute." }, 503);
+      }
     }
-    if (response.stop_reason === "max_tokens" || !response.parsed_output) {
-      return json({ error: "The result was incomplete. Please try again, or shorten the resume." }, 502);
-    }
-    return json({ result: response.parsed_output });
-  } catch (error) {
-    if (error instanceof Anthropic.RateLimitError) {
-      return json({ error: "Too many people are using the app right now. Please try again in a minute." }, 429);
-    }
-    if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
-      return json({ error: "The AI service is not configured correctly. Please contact the site owner." }, 500);
-    }
-    if (error instanceof Anthropic.BadRequestError) {
-      // Usually a spend limit or credit balance problem on the owner's account.
-      return json({ error: "The free tailoring quota for this month may be used up. Please try again later." }, 503);
-    }
-    if (error instanceof Anthropic.APIError) {
-      return json({ error: "The AI service is busy. Please try again shortly." }, 503);
-    }
-    return json({ error: "Something went wrong. Please try again." }, 500);
   }
+  console.log("tailor failed:", String(lastError?.message || lastError).slice(0, 300));
+  return json({ error: "The AI couldn't produce a result this time. Please try again." }, 502);
 }

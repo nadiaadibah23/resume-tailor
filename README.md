@@ -8,7 +8,7 @@ Upload a resume, paste a job description, and get:
 - a list of what changed and why
 - a cover letter, editable before download
 
-Nothing is stored. The file is read in the browser; only the text is sent once to Claude (via `/api/tailor`) to write the tailored version, and the result goes straight back to the browser.
+Nothing is stored. The file is read in the browser; only the text is sent once to a free Cloudflare Workers AI model (via `/api/tailor`) to write the tailored version, and the result goes straight back to the browser.
 
 ## How it works
 
@@ -16,34 +16,39 @@ Nothing is stored. The file is read in the browser; only the text is sent once t
 | --- | --- | --- |
 | Reading PDF / Word files | Browser | `src/parse.js` |
 | Keyword match and ATS checks (rule-based, no AI) | Browser | `src/analyze.js` |
-| Rewriting bullets and the cover letter | Cloudflare Pages Function calling Claude Haiku 5.5 | `functions/api/tailor.js` |
+| Rewriting bullets and the cover letter | Cloudflare Pages Function calling Workers AI (Gemma 4 26B) | `functions/api/tailor.js` |
 | Word and PDF downloads | Browser | `src/export.js` |
 
 ## Run locally
 
 ```bash
 npm install
-echo "ANTHROPIC_API_KEY=sk-ant-..." > .dev.vars   # never commit this file
-npm run preview    # builds, then serves site + API at http://localhost:8788
+npx wrangler login   # free Cloudflare account; Workers AI runs on your account
+npm run preview      # builds, then serves site + API at http://localhost:8788
 ```
 
 ## Deploy free on Cloudflare Pages
 
-1. **Get a Claude API key.** Sign in at https://console.anthropic.com, add credit (US$5 is plenty to start), create an API key, and under **Settings > Limits** set a **monthly spend limit** (for example US$5) so the bill can never go above it.
-2. **Create the Pages project.** In the Cloudflare dashboard go to **Workers & Pages > Create > Pages > Connect to Git**, choose this repository, then set:
+1. **Create the Pages project.** In the Cloudflare dashboard go to **Workers & Pages > Create > Pages > Connect to Git**, choose this repository, then set:
    - Framework preset: `None`
    - Build command: `npm run build`
    - Build output directory: `dist`
    - Environment variable: `NODE_VERSION` = `22`
-3. **Add the key as a secret.** In the project's **Settings > Variables and Secrets**, add `ANTHROPIC_API_KEY` as an **encrypted** secret for Production. Then redeploy.
-4. **Turn on visitor analytics.** In the project's **Metrics** tab, enable **Web Analytics**. It's free and cookie-less, and shows visits, unique visitors, countries, referrers (where people came from) and devices.
-5. **Optional: limit abuse.** Under your Cloudflare zone's **Security > WAF > Rate limiting rules**, add a free rule for `/api/tailor`, for example 5 requests per minute per IP.
+2. **Check the AI binding.** `wrangler.toml` already connects Workers AI as `AI`. In the project's **Settings > Bindings**, confirm a **Workers AI** binding named `AI` is listed (add it there if not), then redeploy. No API key or card is needed.
+3. **Turn on visitor analytics.** In the project's **Metrics** tab, enable **Web Analytics**. It's free and cookie-less, and shows visits, unique visitors, countries, referrers (where people came from) and devices.
+4. **Optional: limit abuse (needs your own domain on Cloudflare).** Under the domain's **Security > WAF > Rate limiting rules**, add a free rule for `/api/tailor`, for example 5 requests per minute per IP.
 
 Every push to `main` redeploys automatically.
 
-## Cost
+## Cost: free
 
-Claude Haiku 5.5 costs US$0.10 per million input tokens and US$0.50 per million output tokens. One tailoring run is roughly 5,000 tokens in and 4,000 out, so about US$0.0025 (a quarter of a US cent). The model can be changed with the `CLAUDE_MODEL` variable in `wrangler.toml`.
+Everything runs on Cloudflare's free plan:
+
+- Pages hosting and Functions: free.
+- Workers AI: 10,000 free "neurons" a day, reset at midnight UTC. With `@cf/google/gemma-4-26b-a4b-it`, one tailoring run (about 5,000 tokens in, 3,500 out) uses roughly 140 neurons, so **about 70 tailored resumes a day** for free. After that, users see a friendly "try again tomorrow" message; the keyword score and ATS check still work because they run in the browser.
+- Web Analytics: free.
+
+On the free plan Cloudflare doesn't bill you; requests over the allowance simply fail until the reset. To change the model, edit `AI_MODEL` in `wrangler.toml` (check it is marked as available on the free plan in Cloudflare's Workers AI pricing page).
 
 ## Known limits
 
